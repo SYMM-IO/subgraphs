@@ -1,5 +1,17 @@
 {
 	"__extends": "deps_accountLayer_1.json",
+	"TotalSubAccountHistory": [
+		"AddMargin",
+		"RemoveMargin",
+		"LegacyAccountImported",
+		"SubAccountOwnershipTransferred"
+	],
+	"TotalVirtualAccountHistory": [
+		"AddMargin",
+		"RemoveMargin",
+		"VirtualAccountReused",
+		"SubAccountOwnershipTransferred"
+	],
 	"Account": [
 		"SubAccountCreated",
 		"VirtualAccountCreated",

@@ -29,6 +29,7 @@ import {
 	getTotalSymbolTradesHistory,
 	getTotalUserHistory,
 	getTotalVirtualAccountHistory,
+	recordOwnerTrading,
 } from "./builders"
 import { Version } from "../../common/BaseHandler"
 import { getSymmioShare } from "./feeCollectorHelper"
@@ -367,6 +368,7 @@ function updateSubAccountHistories(
 ): void {
 	const dh = getDailySubAccountHistoryForTimestamp(params.timestamp, sub)
 	const th = getTotalSubAccountHistory(params.timestamp, sub)
+	if (!sub.ownershipUnresolved) recordOwnerTrading(dh, sub.owner, tradeVolume, totalFee)
 
 	dh.openTradeVolume = dh.openTradeVolume.plus(openTradeVolume)
 	dh.closeTradeVolume = dh.closeTradeVolume.plus(closeTradeVolume)
@@ -519,7 +521,9 @@ function updateHierarchyHistories(
 	const sub = SubAccount.load(params.account.subAccount!)
 	if (!sub) return
 	updateSubAccountHistories(params, sub, tradeVolume, openTradeVolume, closeTradeVolume, liquidateTradeVolume, totalFee)
-	updateAccountOwnerHistories(params, sub, openTradeVolume, closeTradeVolume, liquidateTradeVolume, totalFee)
+	if (!sub.ownershipUnresolved) {
+		updateAccountOwnerHistories(params, sub, openTradeVolume, closeTradeVolume, liquidateTradeVolume, totalFee)
+	}
 
 	if (!params.account.virtualAccount) return
 	const va = VirtualAccount.load(params.account.virtualAccount!)
@@ -559,20 +563,22 @@ export function updateWithdrawHierarchyHistories(
 	sth.updateTimestamp = timestamp
 	sth.save()
 
-	const odh = getDailyAccountOwnerHistoryForTimestamp(timestamp, sub)
-	const oth = getTotalAccountOwnerHistory(timestamp, sub)
-	odh.withdrawRequestsCount = odh.withdrawRequestsCount.plus(withdrawRequestsDelta)
-	odh.activeWithdrawRequestsCount = addNonNegative(odh.activeWithdrawRequestsCount, activeWithdrawRequestsDelta)
-	odh.finalizedWithdrawRequestsCount = odh.finalizedWithdrawRequestsCount.plus(finalizedWithdrawRequestsDelta)
-	odh.pendingWithdrawAmount = addNonNegative(odh.pendingWithdrawAmount, pendingWithdrawAmountDelta)
-	odh.updateTimestamp = timestamp
-	odh.save()
-	oth.withdrawRequestsCount = oth.withdrawRequestsCount.plus(withdrawRequestsDelta)
-	oth.activeWithdrawRequestsCount = addNonNegative(oth.activeWithdrawRequestsCount, activeWithdrawRequestsDelta)
-	oth.finalizedWithdrawRequestsCount = oth.finalizedWithdrawRequestsCount.plus(finalizedWithdrawRequestsDelta)
-	oth.pendingWithdrawAmount = addNonNegative(oth.pendingWithdrawAmount, pendingWithdrawAmountDelta)
-	oth.updateTimestamp = timestamp
-	oth.save()
+	if (!sub.ownershipUnresolved) {
+		const odh = getDailyAccountOwnerHistoryForTimestamp(timestamp, sub)
+		const oth = getTotalAccountOwnerHistory(timestamp, sub)
+		odh.withdrawRequestsCount = odh.withdrawRequestsCount.plus(withdrawRequestsDelta)
+		odh.activeWithdrawRequestsCount = addNonNegative(odh.activeWithdrawRequestsCount, activeWithdrawRequestsDelta)
+		odh.finalizedWithdrawRequestsCount = odh.finalizedWithdrawRequestsCount.plus(finalizedWithdrawRequestsDelta)
+		odh.pendingWithdrawAmount = addNonNegative(odh.pendingWithdrawAmount, pendingWithdrawAmountDelta)
+		odh.updateTimestamp = timestamp
+		odh.save()
+		oth.withdrawRequestsCount = oth.withdrawRequestsCount.plus(withdrawRequestsDelta)
+		oth.activeWithdrawRequestsCount = addNonNegative(oth.activeWithdrawRequestsCount, activeWithdrawRequestsDelta)
+		oth.finalizedWithdrawRequestsCount = oth.finalizedWithdrawRequestsCount.plus(finalizedWithdrawRequestsDelta)
+		oth.pendingWithdrawAmount = addNonNegative(oth.pendingWithdrawAmount, pendingWithdrawAmountDelta)
+		oth.updateTimestamp = timestamp
+		oth.save()
+	}
 
 	if (!account.virtualAccount) return
 	const va = VirtualAccount.load(account.virtualAccount!)
@@ -744,18 +750,20 @@ export function updateQuoteBucketHierarchyHistories(
 		rejectedDelta,
 		timestamp,
 	)
-	applyQuoteBucketDeltasToOwnerHistory(
-		getDailyAccountOwnerHistoryForTimestamp(timestamp, sub),
-		getTotalAccountOwnerHistory(timestamp, sub),
-		pendingDelta,
-		openDelta,
-		closedDelta,
-		liquidatedDelta,
-		cancelledDelta,
-		expiredDelta,
-		rejectedDelta,
-		timestamp,
-	)
+	if (!sub.ownershipUnresolved) {
+		applyQuoteBucketDeltasToOwnerHistory(
+			getDailyAccountOwnerHistoryForTimestamp(timestamp, sub),
+			getTotalAccountOwnerHistory(timestamp, sub),
+			pendingDelta,
+			openDelta,
+			closedDelta,
+			liquidatedDelta,
+			cancelledDelta,
+			expiredDelta,
+			rejectedDelta,
+			timestamp,
+		)
+	}
 	if (!va) return
 	applyQuoteBucketDeltasToVirtualHistory(
 		getDailyVirtualAccountHistoryForTimestamp(timestamp, va, sub),

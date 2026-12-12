@@ -242,6 +242,18 @@
 		"WithdrawRejected",
 		"WithdrawSuspended"
 	],
+	"DailySubAccountOwnerTrade": [
+		"OpenPosition(uint256,address,address,uint256,uint256)",
+		"LiquidatePositionsPartyA(address,address,uint256[],uint256[],uint256[],bytes)",
+		"LiquidatePositionsPartyB(address,address,address,uint256[],uint256[],uint256[])",
+		"LiquidatePositionsForClearingHouse",
+		"LiquidatePendingPositionsForClearingHouse",
+		"FillCloseRequest(uint256,address,address,uint256,uint256,uint8,uint256)",
+		"EmergencyClosePosition",
+		"ForceClosePosition",
+		"ADLClose",
+		"TradingFeeCharged"
+	],
 	"DailySubAccountHistory": [
 		"SendQuote(address,uint256,address[],uint256,uint8,uint8,uint256,uint256,uint256,uint256,uint256,uint256,uint256,uint256,uint256)",
 		"OpenPosition(uint256,address,address,uint256,uint256)",

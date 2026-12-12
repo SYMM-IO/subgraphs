@@ -7,6 +7,7 @@ import {
 	DailyHistory,
 	DailySymbolTradesHistory,
 	DailySubAccountHistory,
+	DailySubAccountOwnerTrade,
 	DailyUserHistory,
 	DailyVirtualAccountHistory,
 	MonthlyHistory,
@@ -513,6 +514,46 @@ function initVirtualAccountHistoryTotals(entity: TotalVirtualAccountHistory, va:
 	entity.timestamp = timestamp
 }
 
+// A lifetime aggregate follows its current profile. No transfer rewrites a daily bucket.
+export function refreshHistoryOwner(account: Account, timestamp: BigInt): void {
+	if (!account.owner) return
+	if (account.virtualAccount) {
+		let va = TotalVirtualAccountHistory.load(account.id)
+		if (!va) return
+		va.owner = account.owner!
+		if (account.parentAddress) {
+			va.subAccount = account.parentAddress!
+			va.subAccountRef = account.subAccount
+		}
+		va.updateTimestamp = timestamp
+		va.save()
+	} else {
+		let sub = TotalSubAccountHistory.load(account.id)
+		if (!sub) return
+		sub.owner = account.owner!
+		sub.updateTimestamp = timestamp
+		sub.save()
+	}
+}
+
+// A single account-day can span several owners, including changes within one block.
+// Use the profile in event order, even when the day's first event was not a trade.
+export function recordOwnerTrading(history: DailySubAccountHistory, owner: Bytes, volume: BigInt, fee: BigInt): void {
+	if (volume.equals(BigInt.zero()) && fee.equals(BigInt.zero())) return
+	const id = history.id + "_" + owner.toHexString()
+	let trade = DailySubAccountOwnerTrade.load(id)
+	if (trade == null) {
+		trade = new DailySubAccountOwnerTrade(id)
+		trade.history = history.id
+		trade.owner = owner
+		trade.volume = BigInt.zero()
+		trade.platformFeePaid = BigInt.zero()
+	}
+	trade.volume = trade.volume.plus(volume)
+	trade.platformFeePaid = trade.platformFeePaid.plus(fee)
+	trade.save()
+}
+
 export function getDailySubAccountHistoryForTimestamp(timestamp: BigInt, sub: SubAccount): DailySubAccountHistory {
 	const dateStr = startOfDay(timestamp).getTime().toString()
 	const id = dateStr + "_" + sub.id
@@ -523,7 +564,7 @@ export function getDailySubAccountHistoryForTimestamp(timestamp: BigInt, sub: Su
 		dh.day = getDayNumber(timestamp)
 		dh.subAccount = th.subAccount
 		dh.subAccountRef = th.subAccountRef
-		dh.owner = th.owner
+		dh.owner = sub.owner
 		dh.source = th.source
 		dh.coreSource = th.coreSource
 		dh.accountLayerSource = th.accountLayerSource
@@ -640,9 +681,9 @@ export function getDailyVirtualAccountHistoryForTimestamp(timestamp: BigInt, va:
 		dh.day = getDayNumber(timestamp)
 		dh.virtualAccount = th.virtualAccount
 		dh.virtualAccountRef = th.virtualAccountRef
-		dh.subAccount = th.subAccount
-		dh.subAccountRef = th.subAccountRef
-		dh.owner = th.owner
+		dh.subAccount = sub.address
+		dh.subAccountRef = sub.id
+		dh.owner = sub.owner
 		dh.source = th.source
 		dh.coreSource = th.coreSource
 		dh.accountLayerSource = th.accountLayerSource

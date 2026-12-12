@@ -1528,9 +1528,13 @@ type DailySubAccountHistory @entity(immutable: false) {
 	"""
 	subAccountRef: SubAccount
 	"""
-	Resolved wallet owner, when known.
+	Wallet that owned the account at the first event in this UTC day. A transfer can split the day.
 	"""
 	owner: Bytes!
+	"""
+	Trading totals by wallet at execution time. Sum these rows once to recover the account's day.
+	"""
+	tradingByOwner: [DailySubAccountOwnerTrade!]! @derivedFrom(field: "history")
 	"""
 	AccountLayer contract address copied from the SubAccount or VirtualAccount profile.
 	"""
@@ -1674,6 +1678,32 @@ type DailySubAccountHistory @entity(immutable: false) {
 }
 
 """
+The part of a SubAccount's trading day executed under one owner. Includes virtual accounts.
+"""
+type DailySubAccountOwnerTrade @entity(immutable: false) {
+	"""
+	DailySubAccountHistory id followed by the lowercase owner address, joined with an underscore.
+	"""
+	id: ID!
+	"""
+	Account and UTC day whose trading activity this row partitions.
+	"""
+	history: DailySubAccountHistory!
+	"""
+	Wallet that owned the parent SubAccount when the volume or fee was recorded.
+	"""
+	owner: Bytes!
+	"""
+	Open, close and liquidation volume summed in 18-decimal USD units.
+	"""
+	volume: BigInt!
+	"""
+	Platform fees in 18-decimal collateral units, excluding funding.
+	"""
+	platformFeePaid: BigInt!
+}
+
+"""
 All-time aggregate for one account-layer SubAccount.
 """
 type TotalSubAccountHistory @entity(immutable: false) {
@@ -1690,7 +1720,7 @@ type TotalSubAccountHistory @entity(immutable: false) {
 	"""
 	subAccountRef: SubAccount
 	"""
-	Resolved wallet owner, when known.
+	Current owner of the account. The lifetime totals include activity under earlier owners.
 	"""
 	owner: Bytes!
 	"""
@@ -1864,7 +1894,7 @@ type DailyVirtualAccountHistory @entity(immutable: false) {
 	"""
 	subAccountRef: SubAccount
 	"""
-	Resolved wallet owner, when known.
+	Wallet that owned the account at the first event in this UTC day. A transfer can split the day.
 	"""
 	owner: Bytes!
 	"""
@@ -2042,7 +2072,7 @@ type TotalVirtualAccountHistory @entity(immutable: false) {
 	"""
 	subAccountRef: SubAccount
 	"""
-	Resolved wallet owner, when known.
+	Current owner of the account. The lifetime totals include activity under earlier owners.
 	"""
 	owner: Bytes!
 	"""
