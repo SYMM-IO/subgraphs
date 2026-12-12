@@ -29,6 +29,7 @@ import {
 	getTotalSymbolTradesHistory,
 	getTotalUserHistory,
 	getTotalVirtualAccountHistory,
+	recordOwnerTrading,
 } from "./builders"
 import { Version } from "../../common/BaseHandler"
 import { getSymmioShare } from "./feeCollectorHelper"
@@ -367,6 +368,7 @@ function updateSubAccountHistories(
 ): void {
 	const dh = getDailySubAccountHistoryForTimestamp(params.timestamp, sub)
 	const th = getTotalSubAccountHistory(params.timestamp, sub)
+	if (!sub.ownershipUnresolved) recordOwnerTrading(dh, sub.owner, tradeVolume, totalFee)
 
 	dh.openTradeVolume = dh.openTradeVolume.plus(openTradeVolume)
 	dh.closeTradeVolume = dh.closeTradeVolume.plus(closeTradeVolume)

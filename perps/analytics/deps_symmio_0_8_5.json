@@ -247,6 +247,18 @@
 		"WithdrawRejected",
 		"WithdrawSuspended"
 	],
+	"DailySubAccountOwnerTrade": [
+		"OpenPosition",
+		"LiquidatePositionsPartyA",
+		"LiquidatePositionsPartyB",
+		"LiquidatePositionsForClearingHouse",
+		"LiquidatePendingPositionsForClearingHouse",
+		"FillCloseRequest",
+		"EmergencyClosePosition",
+		"ForceClosePosition",
+		"ADLClose",
+		"TradingFeeCharged"
+	],
 	"DailySubAccountHistory": [
 		"SendQuote",
 		"OpenPosition",

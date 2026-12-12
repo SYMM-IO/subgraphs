@@ -1,6 +1,7 @@
 import { VirtualAccountReusedHandler as CommonVirtualAccountReusedHandler } from "../../../common/handlers/accountLayer/VirtualAccountReusedHandler"
 import { Bytes, ethereum } from "@graphprotocol/graph-ts"
 import { Account } from "../../../../generated/schema"
+import { refreshHistoryOwner } from "../../utils/builders"
 import { AccountLayerVersion } from "../../../common/BaseHandler"
 import {
 	removeAffiliateExpressWithdrawAccountMembership,
@@ -23,6 +24,7 @@ export class VirtualAccountReusedHandler<T> extends CommonVirtualAccountReusedHa
 		super.handleAccount(_event, version)
 		let account = Account.load(event.params.account.toHexString())
 		if (account) {
+			refreshHistoryOwner(account, event.block.timestamp)
 			syncAffiliateExpressWithdrawAccountMembership(account, event.block.timestamp, event.block.number)
 			syncAffiliateExpressWithdrawAccountPendingRequests(account, previousSource, event.block.timestamp, event.block.number)
 		}

@@ -49,6 +49,7 @@
 		"RemoveMargin"
 	],
 	"TotalSubAccountHistory": [
+		"LegacyAccountImported",
 		"AddMargin",
 		"RemoveMargin"
 	],
@@ -57,6 +58,7 @@
 		"RemoveMargin"
 	],
 	"TotalVirtualAccountHistory": [
+		"VirtualAccountReused",
 		"AddMargin",
 		"RemoveMargin"
 	],

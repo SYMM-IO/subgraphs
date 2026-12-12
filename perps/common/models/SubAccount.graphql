@@ -23,6 +23,11 @@ type SubAccount @entity(immutable: false) {
 	"""
 	ownerRef: User
 	"""
+	Analytics could not apply the last ownership transfer to the complete hierarchy.
+	While true, trading has no reliable owner and stays outside tradingByOwner.
+	"""
+	ownershipUnresolved: Boolean
+	"""
 	Affiliate under which this sub-account is registered.
 	"""
 	affiliate: Affiliate!
