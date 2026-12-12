@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { loadSource, read } from "./helpers/source.mjs";
+import { loadSource } from "./helpers/source.mjs";
 
 function entity() {
 	return class {
@@ -22,6 +22,8 @@ const amount = value => ({
 	value,
 	plus: other => amount(value + other.value),
 	equals: other => value === other.value,
+	gt: other => value > other.value,
+	lt: other => value < other.value,
 });
 
 function fixture() {
@@ -34,10 +36,13 @@ function fixture() {
 			"TotalVirtualAccountHistory",
 			"DailyVirtualAccountHistory",
 			"DailySubAccountOwnerTrade",
+			"TotalAccountOwnerHistory",
+			"DailyAccountOwnerHistory",
+			"VirtualAccount",
 		].map(name => [name, entity()]),
 	);
 	const common = {
-		"@graphprotocol/graph-ts": { BigInt: { zero: () => amount(0) } },
+		"@graphprotocol/graph-ts": { BigInt: { zero: () => amount(0), fromI32: amount }, Bytes: { empty: () => [] } },
 		"@graphprotocol/graph-ts/chain/ethereum": {},
 		"../../../generated/schema": schema,
 		"../../common/BaseHandler": {},
@@ -124,8 +129,6 @@ test("trading is split in event order, even when control returns to an earlier o
 			[next.id, "original", 10, 2],
 		],
 	);
-	const helpers = read("perps/analytics/utils/historyHelpers.ts");
-	assert.match(helpers, /recordOwnerTrading\(dh, sub\.owner, tradeVolume, totalFee\)/);
 });
 
 test("failed child enumeration cannot credit a stale parent until the hierarchy resolves", () => {
@@ -152,7 +155,79 @@ test("failed child enumeration cannot credit a stale parent until the hierarchy 
 	handler.handle(event, 1);
 	assert.equal(sub.ownershipUnresolved, true);
 	assert.equal(sub.owner.toHexString(), "original");
-	assert.match(read("perps/analytics/utils/historyHelpers.ts"), /if \(!sub\.ownershipUnresolved\) recordOwnerTrading/);
 	handler.handle({ ...event, resolved: true }, 1);
 	assert.equal(sub.ownershipUnresolved, false);
+});
+
+// Run the actual history updates. The global and per-user counters are unrelated
+// to the ownership split and start at zero for every call in this fixture.
+function trading() {
+	const { builders, schema, common, sub, va } = fixture();
+	const counters = () => new Proxy({ save() {} }, { get: (row, key) => row[key] ?? amount(0) });
+	const helpers = loadSource("perps/analytics/utils/historyHelpers.ts", {
+		...common,
+		"./builders": {
+			...builders,
+			getDailyHistoryForTimestamp: counters,
+			getTotalHistory: counters,
+			getAlreadyCreatedConfiguration: () => ({}),
+			getDailyUserHistoryForTimestamp: counters,
+			getTotalUserHistory: counters,
+		},
+		"./feeCollectorHelper": { getSymmioShare: () => amount(0) },
+	});
+	sub.source = address("source");
+	sub.coreSource = null;
+	schema.SubAccount.rows.set(sub.id, sub);
+	schema.VirtualAccount.rows.set(va.id, va);
+	const account = { subAccount: sub.id, virtualAccount: va.id };
+	const update = () => new helpers.UpdateHistoriesParams(1, account, null, { block: { timestamp: 1 } });
+	return { schema, sub, va, account, helpers, update };
+}
+
+test("virtual and direct trades each roll into the subaccount and the right wallet exactly once", () => {
+	const { sub, account, helpers, update, schema } = trading();
+	helpers.updateHistories(update().deposit(amount(100)));
+	helpers.updateHistories(update().openTradeVolume(amount(500)).openFee(amount(5)));
+	sub.owner = address("buyer");
+	helpers.updateHistories(update().closeTradeVolume(amount(100)).closeFee(amount(4)));
+	account.virtualAccount = null;
+	helpers.updateHistories(update().liquidateTradeVolume(amount(75)));
+	helpers.updateHistories(update().closeFee(amount(1)));
+	const [day] = schema.DailySubAccountHistory.rows.values();
+	assert.equal(day.owner.toHexString(), "original");
+	assert.equal(day.openTradeVolume.value + day.closeTradeVolume.value + day.liquidateTradeVolume.value, 675);
+	assert.equal(day.platformFeePaid.value, 10);
+	assert.equal(schema.DailyVirtualAccountHistory.rows.values().next().value.platformFeePaid.value, 9);
+	assert.deepEqual(
+		[...schema.DailySubAccountOwnerTrade.rows.values()].map(row => [row.owner.toHexString(), row.volume.value, row.platformFeePaid.value]),
+		[["original", 500, 5], ["buyer", 175, 5]],
+	);
+	for (const table of [schema.DailyAccountOwnerHistory, schema.TotalAccountOwnerHistory]) {
+		assert.deepEqual([...table.rows.values()].map(row => row.platformFeePaid.value), [5, 5]);
+	}
+});
+
+test("incomplete transfers preserve account activity and withhold owner credit across all histories", () => {
+	const { sub, va, account, helpers, update, schema } = trading();
+	sub.ownershipUnresolved = true;
+	helpers.updateHistories(update().openTradeVolume(amount(300)).openFee(amount(3)));
+	helpers.updateWithdrawHierarchyHistories(account, 1, amount(1), amount(1), amount(0), amount(25));
+	helpers.updateQuoteBucketHierarchyHistories(sub, va, 1, amount(1), amount(0), amount(0), amount(0), amount(0), amount(0), amount(0));
+	for (const table of [schema.DailySubAccountHistory, schema.DailyVirtualAccountHistory]) {
+		const [day] = table.rows.values();
+		assert.equal(day.platformFeePaid.value, 3);
+		assert.equal(day.pendingWithdrawAmount.value, 25);
+		assert.equal(day.pendingQuotesCount.value, 1);
+	}
+	assert.equal(schema.DailySubAccountOwnerTrade.rows.size, 0);
+	assert.equal(schema.DailyAccountOwnerHistory.rows.size, 0);
+	assert.equal(schema.TotalAccountOwnerHistory.rows.size, 0);
+	sub.owner = address("buyer");
+	sub.ownershipUnresolved = false;
+	helpers.updateHistories(update().closeTradeVolume(amount(100)).closeFee(amount(1)));
+	const [trade] = schema.DailySubAccountOwnerTrade.rows.values();
+	assert.equal(trade.owner.toHexString(), "buyer");
+	assert.equal(trade.platformFeePaid.value, 1);
+	assert.equal(schema.DailyAccountOwnerHistory.rows.size, 1);
 });
